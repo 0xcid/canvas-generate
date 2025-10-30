@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Generative Canvas</title>
+    <!-- Memuat Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Memuat JSZip untuk fungsionalitas unduh .zip -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Konfigurasi Font dan Gaya Kustom -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Gaya untuk radio button mode agar terlihat seperti tab */
+        .mode-radio:checked + label {
+            background-color: #3b82f6; /* bg-blue-500 */
+            color: white;
+            border-color: #3b82f6; /* border-blue-500 */
+        }
+        .mode-radio {
+            display: none; /* Sembunyikan radio button asli */
+        }
+        /* Kustomisasi scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9; /* bg-slate-100 */
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8; /* bg-slate-400 */
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b; /* bg-slate-500 */
+        }
+        /* Animasi spinner */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #3b82f6; /* blue-500 */
+            animation: spin 1s ease infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800">
+
+    <div class="flex flex-col lg:flex-row min-h-screen lg:h-screen lg:overflow-hidden">
+        
+        <!-- === PANEL KONTROL (SISI KIRI) === -->
+        <aside class="w-full lg:w-1/3 xl:w-1/4 p-4 lg:p-6 bg-white lg:h-screen lg:overflow-y-auto shadow-lg">
+            <header class="mb-6 pb-4 border-b border-slate-200">
+                <h1 class="text-2xl font-bold text-blue-600">🎨 Gemini Canvas</h1>
+                <p class="text-sm text-slate-500">Sistem Generatif Multi-Mode</p>
+            </header>
+
+            <!-- Error/Info Message Box -->
+            <!-- <div id="message-box" class="hidden p-3 rounded-md mb-4 text-sm"></div> --> <!-- DIHAPUS DARI SINI -->
+
+            <!-- 1. Pemilih Mode -->
+            <section class="mb-6">
+                <h2 class="text-lg font-semibold mb-3">Pilih Mode</h2>
+                <div class="flex rounded-md border border-slate-300">
+                    <input type="radio" id="mode-single" name="mode" value="single" class="mode-radio" checked>
+                    <label for="mode-single" class="flex-1 text-center py-2 px-3 cursor-pointer rounded-l-md transition-colors duration-200 hover:bg-slate-50">Single</label>
+                    
+                    <input type="radio" id="mode-list" name="mode" value="list" class="mode-radio">
+                    <label for="mode-list" class="flex-1 text-center py-2 px-3 cursor-pointer border-l border-r border-slate-300 transition-colors duration-200 hover:bg-slate-50">List</label>
+                    
+                    <input type="radio" id="mode-composer" name="mode" value="composer" class="mode-radio">
+                    <label for="mode-composer" class="flex-1 text-center py-2 px-3 cursor-pointer rounded-r-md transition-colors duration-200 hover:bg-slate-50">Composer</label>
+                </div>
+            </section>
+
+            <!-- 2. Panel Input (Kondisional) -->
+            <section class="mb-6">
+                <!-- 2a. Single Prompt Mode -->
+                <div id="panel-single">
+                    <label for="prompt-single" class="text-lg font-semibold mb-3 block">Prompt Tunggal</label>
+                    <input type="text" id="prompt-single" class="w-full p-3 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Cth: Kucing cyberpunk di Tokyo neon...">
+                </div>
+
+                <!-- 2b. List Prompt Mode -->
+                <div id="panel-list" class="hidden">
+                    <label for="prompt-list" class="text-lg font-semibold mb-3 block">List Prompt (1 per baris)</label>
+                    <textarea id="prompt-list" rows="5" class="w-full p-3 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Satu anjing golden di taman...&#10;Satu rubah di hutan salju...&#10;Satu elang terbang di atas gunung..."></textarea>
+                </div>
+
+                <!-- 2c. Prompt Composer Mode -->
+                <div id="panel-composer" class="hidden">
+                    <label class="text-lg font-semibold mb-3 block">Prompt Composer</label>
+                    <div class="flex flex-wrap gap-2 mb-3">
+                        <!-- Chip preset -->
+                        <button class="composer-chip bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1 rounded-full text-sm transition-colors">detailed</button>
+                        <button class="composer-chip bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1 rounded-full text-sm transition-colors">4K</button>
+                        <button class="composer-chip bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1 rounded-full text-sm transition-colors">cinematic lighting</button>
+                        <button class="composer-chip bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1 rounded-full text-sm transition-colors">fantasy</button>
+                        <button class="composer-chip bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1 rounded-full text-sm transition-colors">sci-fi</button>
+                    </div>
+                    <input type="text" id="composer-custom" class="w-full p-3 border border-slate-300 rounded-md mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Ketik kata/frasa & tekan Enter">
+                    <label class="text-sm font-medium text-slate-600 block mb-1">Hasil Composer:</label>
+                    <textarea id="composer-result" rows="3" class="w-full p-3 border bg-slate-50 border-slate-300 rounded-md" placeholder="Prompt yang disusun akan muncul di sini..."></textarea>
+                </div>
+            </section>
+
+            <!-- 3. Opsi Tambahan -->
+            <section class="mb-6 space-y-4">
+                <h2 class="text-lg font-semibold mb-3">Opsi</h2>
+                <!-- 3a. Prompt Optimizer -->
+                <div class="flex items-center justify-between p-3 bg-slate-50 rounded-md border border-slate-200">
+                    <label for="select-optimizer" class="font-medium text-slate-700">Optimize Prompt</label>
+                    <select id="select-optimizer" class="w-auto p-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="off">Tidak (Gunakan Asli)</option>
+                        <option value="prompt">Ya (Per Prompt)</option>
+                        <option value="image">Ya (Per Gambar)</option>
+                    </select>
+                </div>
+                
+                <!-- FITUR BARU: Jumlah Gambar per Prompt -->
+                <div class="flex items-center justify-between p-3 bg-slate-50 rounded-md border border-slate-200">
+                    <label for="image-count" class="font-medium text-slate-700">Jml. Gambar / Prompt</label>
+                    <input type="number" id="image-count" value="1" min="1" max="10" class="w-20 p-2 border border-slate-300 rounded-md text-center focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <!-- 3b. Style Reference -->
+                <div class="p-3 bg-slate-50 rounded-md border border-slate-200">
+                    <label for="upload-style" class="font-medium text-slate-700 mb-2 block">Referensi Gaya (Opsional)</label>
+                    <input type="file" id="upload-style" accept="image/*" class="block w-full text-sm text-slate-500
+                        file:mr-4 file:py-2 file:px-4
+                        file:rounded-full file:border-0
+                        file:text-sm file:font-semibold
+                        file:bg-blue-50 file:text-blue-700
+                        hover:file:bg-blue-100 cursor-pointer">
+                    <div id="style-preview-container" class="hidden mt-3 text-center">
+                        <img id="style-preview" src="#" alt="Style Preview" class="max-h-24 w-auto inline-block rounded-md border border-slate-300">
+                        <button id="clear-style" class="text-xs text-red-500 hover:text-red-700 mt-1">Hapus</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. Tombol Aksi Utama -->
+            <section>
+                <button id="generate-btn" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg transition-colors duration-200 shadow-md flex items-center justify-center gap-2">
+                    <svg id="generate-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8-5.8 1.9 5.8 1.9 1.9 5.8 1.9-5.8 5.8-1.9-5.8-1.9z"/><path d="m22 12-1.9 5.8-5.8 1.9 5.8 1.9 1.9 5.8 1.9-5.8 5.8-1.9-5.8-1.9z"/><path d="m2 10 1.9 5.8 5.8 1.9-5.8 1.9-1.9 5.8-1.9-5.8-5.8-1.9 5.8-1.9z"/></svg>
+                    <span id="generate-btn-text">Generate</span>
+                </button>
+
+                <!-- Error/Info Message Box (DIPINDAHKAN KE SINI) -->
+                <div id="message-box" class="hidden p-3 rounded-md mt-4 text-sm"></div>
+            </section>
+        </aside>
+
+        <!-- === CANVAS OUTPUT (SISI KANAN) === -->
+        <main class="w-full lg:w-2/3 xl:w-3/4 p-4 lg:p-8 min-h-screen lg:h-screen lg:overflow-y-auto bg-slate-100">
+            <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800">Canvas Output</h2>
+                </div>
+                <button id="download-btn" class="hidden mt-3 sm:mt-0 bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-5 rounded-lg transition-colors duration-200 shadow flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Download All (ZIP)
+                </button>
+            </header>
+
+            <!-- Grid untuk hasil gambar -->
+            <div id="output-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
+                <!-- Area ini akan diisi oleh JavaScript saat gambar dibuat -->
+            </div>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // === KONSTANTA API ===
+            // Ganti dengan URL endpoint Anda.
+            // (Kosongkan apiKey jika menggunakan proxy atau lingkungan yang menyediakannya secara otomatis)
+            const API_KEY = ""; 
+            const API_URL_TEXT_GEN = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${API_KEY}`;
+            const API_URL_IMAGE_GEN = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${API_KEY}`;
+            const API_URL_IMAGE_EDIT = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${API_KEY}`; // nano-banana
+
+            // === REFERENSI DOM ===
+            const modeRadios = document.querySelectorAll('input[name="mode"]');
+            const panels = {
+                single: document.getElementById('panel-single'),
+                list: document.getElementById('panel-list'),
+                composer: document.getElementById('panel-composer'),
+            };
+            const inputs = {
+                single: document.getElementById('prompt-single'),
+                list: document.getElementById('prompt-list'),
+                composerCustom: document.getElementById('composer-custom'),
+                composerResult: document.getElementById('composer-result'),
+            };
+            const composerChips = document.querySelectorAll('.composer-chip');
+            const uploadStyle = document.getElementById('upload-style');
+            const stylePreviewContainer = document.getElementById('style-preview-container');
+            const stylePreview = document.getElementById('style-preview');
+            const clearStyleBtn = document.getElementById('clear-style');
+            const generateBtn = document.getElementById('generate-btn');
+            const generateBtnText = document.getElementById('generate-btn-text');
+            const generateIcon = document.getElementById('generate-icon');
+            const downloadBtn = document.getElementById('download-btn');
+            const outputGrid = document.getElementById('output-grid');
+            const messageBox = document.getElementById('message-box');
+
+            // === STATE APLIKASI ===
+            let currentMode = 'single';
+            let styleReferenceBase64 = null;
+            let generatedImages = []; // Array untuk menyimpan { index, prompt, base64 }
+            let composerWords = [];
+            let isGenerating = false;
+
+            // === FUNGSI LOGIKA API ===
+
+            /**
+             * Fungsi fetch dengan retry dan exponential backoff.
+             */
+            async function fetchWithRetry(url, options, maxRetries = 3) {
+                let attempt = 0;
+                while (attempt < maxRetries) {
+                    try {
+                        const response = await fetch(url, options);
+                        if (!response.ok) {
+                            if (response.status === 429 || response.status >= 500) {
+                                // Throttling atau server error, coba lagi
+                                throw new Error(`HTTP error ${response.status}`);
+                            } else {
+                                // Error klien, jangan coba lagi
+                                const errorData = await response.json();
+                                console.error("Client error:", errorData);
+                                showMessage(`Error: ${errorData.error.message}`, 'error');
+                                return null;
+                            }
+                        }
+                        return await response.json();
+                    } catch (error) {
+                        attempt++;
+                        if (attempt >= maxRetries) {
+                            console.error("Max retries reached. Error:", error);
+                            showMessage(`Gagal terhubung ke API setelah ${maxRetries} percobaan.`, 'error');
+                            return null;
+                        }
+                        const delay = Math.pow(2, attempt) * 1000 + Math.random() * 1000;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                    }
+                }
+            }
+
+            /**
+             * Memanggil Gemini untuk mengoptimalkan prompt.
+             * @param {string} userPrompt - Prompt asli dari pengguna.
+             * @returns {Promise<string>} - Prompt yang sudah dioptimalkan.
+             */
+            async function optimizePrompt(userPrompt) {
+                const systemPrompt = `You are a creative prompt optimizer for an AI image generator. 
+                Your task is to take a user's prompt and rewrite it to be more descriptive, vivid, and evocative. 
+                Do NOT change the core subject or meaning. 
+                Add details about lighting (e.g., 'cinematic lighting', 'soft morning light'), style (e.g., 'digital art', 'photorealistic', 'anime style'), and composition (e.g., 'dynamic angle', 'wide shot', 'close-up').
+                Respond ONLY with the new, optimized prompt.`;
+
+                const payload = {
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                    contents: [{ parts: [{ text: userPrompt }] }],
+                };
+
+                const result = await fetchWithRetry(API_URL_TEXT_GEN, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+
+                if (result && result.candidates?.[0]?.content?.parts?.[0]?.text) {
+                    return result.candidates[0].content.parts[0].text.trim();
+                } else {
+                    console.warn("Optimasi prompt gagal, menggunakan prompt asli.");
+                    return userPrompt; // Fallback ke prompt asli
+                }
+            }
+
+            /**
+             * Menghasilkan gambar menggunakan Imagen atau Nano-Banana (tergantung referensi gaya).
+             * @param {string} prompt - Prompt untuk generasi.
+             * @param {string|null} styleBase64 - Gambar referensi gaya dalam Base64.
+             * @returns {Promise<string|null>} - URL data Base64 dari gambar yang dihasilkan.
+             */
+            async function generateImage(prompt, styleBase64) {
+                let apiUrl, payload;
+
+                if (styleBase64) {
+                    // --- Gunakan Nano-Banana (gemini-2.5-flash-image-preview) untuk Image-to-Image (Style) ---
+                    apiUrl = API_URL_IMAGE_EDIT;
+                    const base64Data = styleBase64.split(',')[1];
+                    const mimeType = styleBase64.match(/data:(image\/.+?);/)[1];
+
+                    payload = {
+                        contents: [{
+                            role: "user",
+                            parts: [
+                                { text: `Terapkan gaya visual (tone, tekstur, pencahayaan) dari gambar ini ke prompt berikut: "${prompt}"` },
+                                { inlineData: { mimeType: mimeType, data: base64Data } }
+                            ]
+                        }],
+                        generationConfig: {
+                            responseModalities: ['IMAGE']
+                        }
+                    };
+
+                    const result = await fetchWithRetry(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                    });
+
+                    const base64ImageData = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+                    if (base64ImageData) {
+                        return `data:image/png;base64,${base64ImageData}`;
+                    }
+
+                } else {
+                    // --- Gunakan Imagen (imagen-3.0-generate-002) untuk Text-to-Image ---
+                    apiUrl = API_URL_IMAGE_GEN;
+                    payload = {
+                        instances: [{ prompt: prompt }],
+                        parameters: { sampleCount: 1 }
+                    };
+
+                    const result = await fetchWithRetry(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                    });
+
+                    if (result && result.predictions?.[0]?.bytesBase64Encoded) {
+                        return `data:image/png;base64,${result.predictions[0].bytesBase64Encoded}`;
+                    }
+                }
+
+                console.error("Generasi gambar gagal.", { apiUrl, payload });
+                showMessage('Gagal menghasilkan gambar.', 'error');
+                return null;
+            }
+
+            // === FUNGSI UTAMA APLIKASI ===
+
+            /**
+             * Menangani perubahan mode input.
+             */
+            function handleModeChange(e) {
+                currentMode = e.target.value;
+                Object.values(panels).forEach(panel => panel.classList.add('hidden'));
+                panels[currentMode].classList.remove('hidden');
+            }
+
+            /**
+             * Menampilkan pesan di UI.
+             * @param {string} message - Teks pesan.
+             * @param {'info'|'error'|'success'} type - Tipe pesan.
+             */
+            function showMessage(message, type = 'info') {
+                messageBox.classList.remove('hidden', 'bg-blue-100', 'text-blue-700', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700');
+                if (type === 'error') {
+                    messageBox.classList.add('bg-red-100', 'text-red-700');
+                } else if (type === 'success') {
+                    messageBox.classList.add('bg-green-100', 'text-green-700');
+                } else {
+                    messageBox.classList.add('bg-blue-100', 'text-blue-700');
+                }
+                messageBox.textContent = message;
+                setTimeout(() => messageBox.classList.add('hidden'), 5000);
+            }
+
+            /**
+             * Menangani unggahan file referensi gaya.
+             */
+            function handleStyleUpload(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        styleReferenceBase64 = event.target.result;
+                        stylePreview.src = styleReferenceBase64;
+                        stylePreviewContainer.classList.remove('hidden');
+                    };
+                    reader.readAsDataURL(file);
+                }
+            }
+
+            /**
+             * Menghapus referensi gaya.
+             */
+            function clearStyleReference() {
+                styleReferenceBase64 = null;
+                uploadStyle.value = null; // Reset input file
+                stylePreviewContainer.classList.add('hidden');
+                stylePreview.src = "#";
+            }
+
+            /**
+             * Memperbarui panel composer.
+             */
+            function updateComposer() {
+                inputs.composerResult.value = composerWords.join(', ');
+            }
+
+            function addComposerWord(word) {
+                const w = word.trim();
+                if (w && !composerWords.includes(w)) {
+                    composerWords.push(w);
+                    updateComposer();
+                }
+            }
+
+            /**
+             * Membuat kartu placeholder saat loading.
+             * @param {string} initialPrompt - Prompt awal untuk caption.
+             * @param {number} index - Indeks kartu.
+             * @returns {HTMLElement} - Elemen div kartu.
+             */
+            function createPlaceholderCard(initialPrompt, index) {
+                const card = document.createElement('div');
+                card.className = "bg-white rounded-lg shadow-md overflow-hidden";
+                card.dataset.index = index;
+                card.dataset.prompt = initialPrompt; // Simpan prompt asli
+
+                card.innerHTML = `
+                    <div class="aspect-square bg-slate-200 flex items-center justify-center relative">
+                        <div class="spinner"></div>
+                        <img src="" alt="Generated Image" class="hidden w-full h-full object-cover">
+                    </div>
+                    <div class="p-4">
+                        <p class="card-prompt text-sm text-slate-600 mb-3 line-clamp-3" title="${initialPrompt}">${initialPrompt}</p>
+                        <!-- Button wrapper -->
+                        <div class="flex gap-2">
+                            <button class="regenerate-btn flex-1 text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 px-3 rounded-md transition-colors" disabled>
+                                Regenerate
+                            </button>
+                            <button class="copy-prompt-btn flex-1 text-sm bg-blue-50 hover:bg-blue-100 text-blue-700 py-2 px-3 rounded-md transition-colors" disabled>
+                                Copy Prompt
+                            </button>
+                        </div>
+                    </div>
+                `;
+                // Tambahkan event listener untuk tombol regenerate
+                card.querySelector('.regenerate-btn').addEventListener('click', () => handleRegenerate(card));
+                
+                // Tambahkan event listener untuk tombol copy prompt
+                const copyBtn = card.querySelector('.copy-prompt-btn');
+                copyBtn.addEventListener('click', () => {
+                    const promptText = card.querySelector('.card-prompt').textContent;
+                    
+                    // Buat textarea sementara untuk menyalin teks
+                    const tempTextarea = document.createElement('textarea');
+                    tempTextarea.value = promptText;
+                    document.body.appendChild(tempTextarea);
+                    tempTextarea.select();
+                    tempTextarea.setSelectionRange(0, 99999); // Untuk seluler
+                    
+                    try {
+                        document.execCommand('copy');
+                        // Umpan balik visual
+                        const originalText = copyBtn.textContent;
+                        copyBtn.textContent = 'Copied!';
+                        setTimeout(() => {
+                            copyBtn.textContent = originalText;
+                        }, 2000);
+                    } catch (err) {
+                        console.error('Gagal menyalin prompt: ', err);
+                        showMessage('Gagal menyalin prompt.', 'error');
+                    }
+                    
+                    document.body.removeChild(tempTextarea);
+                });
+
+                return card;
+            }
+
+            /**
+             * Memperbarui kartu dengan gambar dan info.
+             * @param {HTMLElement} card - Elemen kartu.
+             * @param {string} finalPrompt - Prompt yang digunakan.
+             * @param {string} imageBase64 - Gambar hasil generate.
+             */
+            async function updateCard(card, finalPrompt, imageBase64) {
+                const spinner = card.querySelector('.spinner');
+                const img = card.querySelector('img');
+                const promptEl = card.querySelector('.card-prompt');
+                const regenBtn = card.querySelector('.regenerate-btn');
+                const copyBtn = card.querySelector('.copy-prompt-btn'); // Tombol copy baru
+
+                if (imageBase64) {
+                    img.src = imageBase64;
+                    img.classList.remove('hidden');
+                    spinner.classList.add('hidden');
+                    regenBtn.disabled = false;
+                    copyBtn.disabled = false; // Aktifkan tombol copy
+                } else {
+                    // Gagal generate
+                    spinner.classList.add('hidden');
+                    card.querySelector('.aspect-square').innerHTML += '<span class="text-red-500 text-xs p-2">Gagal memuat</span>';
+                    regenBtn.disabled = false; // Izinkan coba lagi
+                    copyBtn.disabled = true; // Biarkan nonaktif jika gagal
+                }
+                
+                promptEl.textContent = finalPrompt;
+                promptEl.title = finalPrompt;
+
+                // Simpan hasil ke state global
+                const index = parseInt(card.dataset.index, 10);
+                const existing = generatedImages.find(item => item.index === index);
+                if (existing) {
+                    existing.prompt = finalPrompt;
+                    existing.base64 = imageBase64;
+                } else {
+                    generatedImages.push({ index, prompt: finalPrompt, base64: imageBase64 });
+                }
+
+                // Urutkan untuk memastikan urutan ZIP benar
+                generatedImages.sort((a, b) => a.index - b.index);
+
+                // Tampilkan tombol download jika ada gambar
+                if (generatedImages.some(img => img.base64)) {
+                    downloadBtn.classList.remove('hidden');
+                }
+            }
+
+            /**
+             * Memproses satu prompt (optimize + generate).
+             * @param {string} originalPrompt - Prompt asli.
+             * @param {string} optimizationMode - Mode optimasi ("off", "prompt", "image").
+             * @param {HTMLElement} card - Kartu UI.
+             * @param {Promise<string>|null} sharedOptimizationPromise - Promise untuk optimasi mode "prompt".
+             */
+            async function processSinglePrompt(originalPrompt, optimizationMode, card, sharedOptimizationPromise = null) { // UBAH SIGNATURE
+                let finalPrompt = originalPrompt;
+                
+                try {
+                    const promptEl = card.querySelector('.card-prompt'); // Ambil elemen prompt
+
+                    if (optimizationMode === 'prompt') {
+                        promptEl.textContent = "Menunggu optimasi prompt...";
+                        finalPrompt = await sharedOptimizationPromise; // Tunggu hasil bersama
+                        promptEl.textContent = finalPrompt;
+                        promptEl.title = finalPrompt;
+                    } else if (optimizationMode === 'image') {
+                        // Tampilkan status optimasi
+                        promptEl.textContent = "Mengoptimalkan prompt (per gambar)...";
+                        finalPrompt = await optimizePrompt(originalPrompt); // Buat optimasi baru
+                        promptEl.textContent = finalPrompt; // Tampilkan prompt hasil optimasi
+                        promptEl.title = finalPrompt;
+                    }
+                    // Jika mode "off", finalPrompt tetap originalPrompt
+
+                    const imageBase64 = await generateImage(finalPrompt, styleReferenceBase64);
+                    updateCard(card, finalPrompt, imageBase64);
+                
+                } catch (error) {
+                    console.error(`Gagal memproses prompt: ${originalPrompt}`, error);
+                    updateCard(card, finalPrompt, null); // Tandai sebagai gagal
+                }
+            }
+
+            /**
+             * Menangani klik tombol "Generate" utama.
+             */
+            async function handleGenerateClick() {
+                if (isGenerating) return;
+
+                // 1. Kumpulkan semua prompt berdasarkan mode
+                let prompts = [];
+                if (currentMode === 'single') {
+                    const p = inputs.single.value.trim();
+                    if (p) prompts.push(p);
+                } else if (currentMode === 'list') {
+                    prompts = inputs.list.value.split('\n').map(p => p.trim()).filter(p => p);
+                } else if (currentMode === 'composer') {
+                    const p = inputs.composerResult.value.trim();
+                    if (p) prompts.push(p);
+                }
+
+                if (prompts.length === 0) {
+                    showMessage("Silakan masukkan setidaknya satu prompt.", 'error');
+                    return;
+                }
+
+                // 2. Setup UI untuk state loading
+                setLoadingState(true);
+                outputGrid.innerHTML = '';
+                generatedImages = [];
+                downloadBtn.classList.add('hidden');
+                
+                const optimizationMode = document.getElementById('select-optimizer').value; // BARU
+                const imageCount = parseInt(document.getElementById('image-count').value, 10) || 1; // Ambil jumlah gambar
+                const tasks = [];
+                let cardIndex = 0; // Indeks kartu global
+
+                // 3. Buat placeholder dan siapkan tugas
+                for (const originalPrompt of prompts) { // Loop per prompt
+                    
+                    // BARU: Buat promise optimasi bersama HANYA jika modenya "prompt"
+                    let sharedOptimizationPromise = null;
+                    if (optimizationMode === 'prompt') {
+                        sharedOptimizationPromise = optimizePrompt(originalPrompt);
+                    }
+
+                    for (let i = 0; i < imageCount; i++) { // Loop per jumlah gambar
+                        const card = createPlaceholderCard(originalPrompt, cardIndex);
+                        outputGrid.appendChild(card);
+                        // Siapkan promise untuk diproses secara paralel
+                        // Kirim mode optimasi dan promise bersama (jika ada)
+                        tasks.push(processSinglePrompt(originalPrompt, optimizationMode, card, sharedOptimizationPromise)); // UBAH SIGNATURE
+                        cardIndex++; // Naikkan indeks kartu
+                    }
+                }
+
+                // 4. Jalankan semua tugas (generasi) secara paralel
+                await Promise.allSettled(tasks);
+
+                // 5. Selesai
+                setLoadingState(false);
+                showMessage(`Selesai menghasilkan ${cardIndex} gambar.`, 'success'); // Gunakan cardIndex
+            }
+
+            /**
+             * Menangani regenerasi satu gambar.
+             * @param {HTMLElement} card - Kartu yang akan digenerate ulang.
+             */
+            async function handleRegenerate(card) {
+                const originalPrompt = card.dataset.prompt;
+                const index = parseInt(card.dataset.index, 10);
+                const optimizationMode = document.getElementById('select-optimizer').value; // BARU: Ambil setting global
+
+                // BARU: Tentukan mode optimasi untuk regenerasi
+                // "prompt" atau "image" keduanya berarti optimasi ulang untuk satu gambar ini.
+                let effectiveOptMode = 'off';
+                if (optimizationMode === 'prompt' || optimizationMode === 'image') {
+                    effectiveOptMode = 'image'; // 'image' berarti jalankan optimasi baru
+                }
+
+                // Reset card UI ke state loading
+                card.querySelector('.spinner').classList.remove('hidden');
+                card.querySelector('img').classList.add('hidden');
+                card.querySelector('img').src = '';
+                card.querySelector('.regenerate-btn').disabled = true;
+                card.querySelector('.copy-prompt-btn').disabled = true; // Nonaktifkan tombol copy saat regenerate
+
+                // Hapus hasil lama dari state
+                generatedImages = generatedImages.filter(img => img.index !== index);
+
+                // Proses ulang dengan mode optimasi yang efektif
+                await processSinglePrompt(originalPrompt, effectiveOptMode, card, null); // UBAH SIGNATURE
+            }
+
+            /**
+             * Menangani unduh semua gambar sebagai file ZIP.
+             */
+            async function handleDownloadZip() {
+                const validImages = generatedImages.filter(img => img.base64);
+                if (validImages.length === 0) {
+                    showMessage("Tidak ada gambar untuk diunduh.", 'error');
+                    return;
+                }
+
+                showMessage(`Mempersiapkan ${validImages.length} gambar...`, 'info');
+                downloadBtn.disabled = true;
+                downloadBtn.textContent = 'Menyiapkan ZIP...';
+
+                try {
+                    const zip = new JSZip();
+                    for (const image of validImages) {
+                        const base64Data = image.base64.split(',')[1];
+                        zip.file(`image_${image.index + 1}.png`, base64Data, { base64: true });
+                        // Opsional: tambahkan file teks dengan prompt
+                        zip.file(`image_${image.index + 1}_prompt.txt`, image.prompt);
+                    }
+
+                    const blob = await zip.generateAsync({ type: "blob" });
+                    
+                    // Buat link download
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(blob);
+                    link.download = 'gemini_canvas_export.zip';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(link.href);
+
+                    showMessage('Unduhan ZIP berhasil!', 'success');
+                } catch (error) {
+                    console.error("Gagal membuat ZIP:", error);
+                    showMessage('Gagal membuat file ZIP.', 'error');
+                } finally {
+                    downloadBtn.disabled = false;
+                    downloadBtn.innerHTML = `
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Download All (ZIP)
+                    `;
+                }
+            }
+
+            /**
+             * Mengatur state UI saat loading/generating.
+             * @param {boolean} loading - Status loading.
+             */
+            function setLoadingState(loading) {
+                isGenerating = loading;
+                generateBtn.disabled = loading;
+                if (loading) {
+                    generateBtnText.textContent = 'Generating...';
+                    generateIcon.classList.add('animate-spin'); // Tambahkan animasi putar
+                } else {
+                    generateBtnText.textContent = 'Generate';
+                    generateIcon.classList.remove('animate-spin');
+                }
+            }
+
+            // === INISIALISASI EVENT LISTENERS ===
+            modeRadios.forEach(radio => radio.addEventListener('change', handleModeChange));
+            uploadStyle.addEventListener('change', handleStyleUpload);
+            clearStyleBtn.addEventListener('click', clearStyleReference);
+            
+            // Composer Listeners
+            composerChips.forEach(chip => chip.addEventListener('click', () => addComposerWord(chip.textContent)));
+            inputs.composerCustom.addEventListener('keyup', (e) => {
+                if (e.key === 'Enter') {
+                    addComposerWord(e.target.value);
+                    e.target.value = ''; // Kosongkan input
+                }
+            });
+
+            // Action Listeners
+            generateBtn.addEventListener('click', handleGenerateClick);
+            downloadBtn.addEventListener('click', handleDownloadZip);
+
+            // Inisialisasi: Tampilkan panel 'single' saat dimuat
+            handleModeChange({ target: { value: 'single' } });
+        });
+    </script>
+</body>
+</html>
